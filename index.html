@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DitherHarbor</title>
+    <meta
+      name="description"
+      content="Turn a photo into a four-ink print. Compare ordered dithering with plain color bands on the same pixels and export a PNG."
+    />
+    <link rel="icon" href="./mark.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./core.js"></script>
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="./mark.svg" width="32" height="32" alt="" /><b>DitherHarbor</b
+      ><small
+        ><span data-en>Four inks</span><span data-zh>四色印刷</span></small
+      >
+      <button id="lang" type="button" aria-label="English / 中文">中文</button>
+      <a href="https://github.com/lttlin/DitherHarbor">GitHub ↗</a>
+    </header>
+    <main>
+      <section class="intro">
+        <h1>
+          <span data-en>Print the sunset.</span
+          ><span data-zh>把日落印成四色</span>
+        </h1>
+        <p>
+          <span data-en
+            >Slide the divider between flat colors and a field of dots. The
+            export uses the full dithered image.</span
+          ><span data-zh
+            >滑动分界线，对比纯色和网点。导出时，网点会铺满整张图。</span
+          >
+        </p>
+      </section>
+      <div class="desk">
+        <section class="stage"><canvas id="art"></canvas></section>
+        <section class="tools">
+          <label
+            ><span data-en>Open a local image</span
+            ><span data-zh>打开本机图片</span
+            ><input
+              id="file"
+              type="file"
+              accept="image/png,image/jpeg,image/webp" /></label
+          ><button id="demo">
+            <span data-en>Load the valley</span
+            ><span data-zh>载入山谷样图</span>
+          </button>
+          <label
+            ><span data-en>Ink set</span><span data-zh>油墨</span
+            ><select id="set">
+              <option value="0">Ferry · 海港</option>
+              <option value="1">Fern · 青苔</option>
+              <option value="2">Mono · 黑白</option>
+            </select></label
+          >
+          <div id="inks"></div>
+          <label class="dial"
+            ><span data-en>Long edge (px)</span><span data-zh>长边像素</span
+            ><output id="widthValue">360</output
+            ><input
+              type="range"
+              id="width"
+              min="80"
+              max="640"
+              step="8"
+              value="360" /></label
+          ><label class="dial"
+            ><span data-en>Dither (%)</span><span data-zh>抖动强度 (%)</span
+            ><output id="strengthValue">100</output
+            ><input
+              type="range"
+              id="strength"
+              min="0"
+              max="150"
+              step="5"
+              value="100" /></label
+          ><label class="dial"
+            ><span data-en>Plain area (%)</span><span data-zh>纯色占比 (%)</span
+            ><output id="splitValue">34</output
+            ><input
+              type="range"
+              id="split"
+              min="0"
+              max="100"
+              step="1"
+              value="34"
+          /></label>
+          <button id="save" class="main">
+            <span data-en>Print all dots</span><span data-zh>导出网点图</span> ↓
+          </button>
+        </section>
+      </div>
+      <footer>
+        <span id="status" role="status"></span
+        ><span>PNG / JPEG / WebP · 16 MB · 1400 px</span>
+      </footer>
+    </main>
+  </body>
+</html>
