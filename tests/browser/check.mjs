@@ -15,9 +15,13 @@ const temp = mkdtempSync(resolve('output/ditherharbor-check-'))
 const chrome = spawn(executable, [
   '--headless', '--no-first-run', '--no-default-browser-check',
   '--disable-background-networking', '--disable-component-update', '--disable-sync',
+  '--use-mock-keychain', '--password-store=basic',
   '--host-resolver-rules=MAP * ~NOTFOUND', '--remote-debugging-pipe',
   '--user-data-dir=' + temp, 'about:blank',
-], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+], {
+  env: { HOME: temp, TMPDIR: temp },
+  stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'],
+})
 
 // Chrome DevTools Protocol over pipes. The child owns this session exclusively.
 const closed = once(chrome, 'close')
