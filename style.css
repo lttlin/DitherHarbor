@@ -241,6 +241,43 @@ canvas {
   color: var(--accent);
   white-space: nowrap;
 }
+#inkPreview, .ink-actions, .ink-feedback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#inkPreview {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+#suggestedInks {
+  flex: 1 0 268px;
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--line);
+}
+#suggestedInks span {
+  border-top: 24px solid;
+  padding: 5px 0;
+  font: 600 13px ui-monospace, monospace;
+  text-align: center;
+}
+.ink-actions {
+  flex: 1 1 auto;
+}
+.ink-actions button {
+  flex: 1 1 auto;
+  width: auto;
+  padding: 10px;
+  font-size: 14px;
+}
+#blendHint {
+  flex-basis: 100%;
+}
 .files button {
   flex: 1;
   padding-inline: 5px;
@@ -337,9 +374,40 @@ canvas {
   font: 600 16px ui-monospace, monospace;
   text-align: center;
 }
+.ink-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
 #set {
   width: 100%;
   font-size: 16px;
+  padding-inline: 7px;
+}
+#suggest {
+  padding-inline: 9px;
+  color: var(--accent);
+  border-color: currentColor;
+}
+.ink-feedback {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+#inkStatus:not(:empty) {
+  margin-top: 7px;
+}
+#inkStatus.error {
+  color: var(--error);
+}
+#undoInks {
+  padding: 6px 0;
+  border: 0;
+  color: var(--accent);
+  min-height: 36px;
+}
+#undoInks span:first-child {
+  font-size: 18px;
+  line-height: 1;
 }
 #inks {
   display: grid;
@@ -356,6 +424,10 @@ canvas {
 #inks input[type='color'] {
   height: 46px;
   appearance: none;
+  opacity: 1;
+}
+#inks input:disabled {
+  cursor: default;
 }
 input[type='color']::-webkit-color-swatch-wrapper {
   padding: 0;
@@ -490,7 +562,7 @@ footer {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
-  #reference {
+  #reference, #currentInks {
     grid-column: 1 / 3;
     justify-self: start;
   }

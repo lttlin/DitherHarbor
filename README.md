@@ -7,7 +7,11 @@
 <details>
 <summary>View the worked example</summary>
 
-![One sunset split between a regular Bayer grid and Floyd–Steinberg error diffusion](docs/practice.png)
+![The Blue Hour postcard with a preview of four suggested inks](docs/practice.png)
+
+[Download the landscape · PNG](docs/blue-hour.png)
+
+Blue Hour was made with [RidgePostmark](https://github.com/lttlin/RidgePostmark).
 
 </details>
 
@@ -19,6 +23,14 @@ Turn the valley sunset or a local image into a four-ink print. Double-click `ind
 2. Change **Original** to **Flat colors**, set the divider to 50% and vary **Strength**. Look at the sky on the right.
 3. Switch from **Ferry** to **Fern**. The dots stay in place as the colors change. Click any swatch or type six hexadecimal digits below it, with or without the leading `#`. Try `#fa7852` for the second ink.
 4. An incomplete or invalid code leaves the last valid color in the preview and pauses export. Correct the code or press Esc in the field to restore that color. **Reset inks** restores all four colors of the selected preset. Choosing a different preset replaces your edits.
+
+## Try four inks from the image
+
+1. Load the valley sample. Change the second ink to `#fa7852`, then select **Suggest inks** beside the preset. Drag the divider or use the arrow keys to compare your colors on the left with the suggested print on the right. Both sides use the same method and strength.
+2. Read the four swatches below the preview, from dark to light. For the valley, expect approximately `#181735`, `#9d455a`, `#e38a66`, `#fff8b8`. Browsers can draw the sky gradient slightly differently. Press Esc, change the output size or dithering method and try again. The same source pixels give the same four codes.
+3. Choose **Apply inks** to edit or export the new colors. **Restore previous inks** brings back all four colors from before the last application, including `#fa7852`. A new application replaces that one undo step. Choosing or resetting a preset clears it.
+
+**Cancel**, Esc or loading another image closes the preview without replacing your inks. The previous comparison and divider position return. Export pauses during the preview. The browser samples the source locally, weights colors by opacity and fills gaps with related shades when few tones are visible. A fully transparent image leaves the palette unchanged.
 
 ## Compare the two patterns
 
