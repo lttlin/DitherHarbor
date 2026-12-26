@@ -69,10 +69,11 @@
             <select id="reference" data-label="leftSide">
               <option value="original" data-text="original">Original</option>
               <option value="flat" data-text="flat">Flat colors</option>
+              <option value="alternate" id="alternate">Floyd–Steinberg</option>
             </select>
             <output id="splitValue" for="split"></output>
             <input type="range" id="split" min="0" max="100" step="1" value="34" data-label="split" aria-describedby="guide" />
-            <span data-text="result">Result</span>
+            <span id="result">Bayer 4×4</span>
           </div>
         </section>
         <section class="tools" data-label="tools">
@@ -88,6 +89,39 @@
               <button id="demo" type="button" data-text="demo">Load sample</button>
             </div>
             <div id="status" role="status"></div>
+          </div>
+          <div class="dithering">
+            <div class="method-title">
+              <b id="methodLabel" data-text="method">Dithering</b>
+              <button id="compareModes" type="button" aria-pressed="false" aria-controls="comparison reference split">
+                <span aria-hidden="true">⇄</span>
+                <span id="compareLabel">Compare methods</span>
+              </button>
+            </div>
+            <div id="algorithm" role="radiogroup" aria-labelledby="methodLabel" aria-describedby="modeHint">
+              <label>
+                <input id="bayer" type="radio" name="algorithm" value="bayer" checked />
+                <span data-text="bayer">Bayer 4×4</span>
+              </label>
+              <label>
+                <input id="floyd" type="radio" name="algorithm" value="floyd" />
+                <span data-text="floyd">Floyd–Steinberg</span>
+              </label>
+            </div>
+            <small id="modeHint" role="status"></small>
+            <div class="dial">
+              <label id="strengthLabel" for="strength" data-text="strength">Strength</label>
+              <div class="precision">
+                <button id="resetStrength" type="button" data-label="resetStrength" disabled>
+                  <span aria-hidden="true">↺</span>
+                </button>
+                <input type="number" id="strengthValue" min="0" max="150" step="1" value="100" inputmode="numeric" required
+                  data-label="preciseStrength" aria-describedby="strengthError" />
+                <span aria-hidden="true">%</span>
+              </div>
+              <input type="range" id="strength" min="0" max="150" step="1" value="100" />
+            </div>
+            <div id="strengthError" class="error" role="status"></div>
           </div>
           <div class="palette">
             <div class="palette-title">
@@ -111,13 +145,8 @@
             <input type="range" id="width" min="80" max="640" step="8" value="360" />
             <small id="small" data-text="small" hidden>Small image kept at its original size.</small>
           </div>
-          <div class="dial">
-            <label for="strength" data-text="strength">Dither</label>
-            <output id="strengthValue" for="strength"></output>
-            <input type="range" id="strength" min="0" max="150" step="5" value="100" />
-          </div>
           <div class="export">
-            <button id="save" type="button" class="main" aria-describedby="exportHint inkError">
+            <button id="save" type="button" class="main" aria-describedby="exportHint strengthError inkError">
               <span data-text="save">Export full PNG</span><span aria-hidden="true">↓</span>
             </button>
             <div id="exportHint"></div>
