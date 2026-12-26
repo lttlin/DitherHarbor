@@ -43,6 +43,125 @@ function visibility(pixels) {
   return found ? 'single' : 'empty'
 }
 
+function luminance(r, g, b) {
+  return r * 0.21 + g * 0.72 + b * 0.07
+}
+
+// Group similar RGB values in one pass. Integer, alpha-weighted totals keep
+// the result independent of pixel order and bound memory even for photos.
+function suggestInks(pixels) {
+  const bins = new Float64Array(32 * 32 * 32 * 4)
+  let maxAlpha = 0
+  for (let i = 0; i < pixels.length; i += 4) {
+    const a = pixels[i + 3]
+    if (!a) continue
+    maxAlpha = Math.max(maxAlpha, a)
+    const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2]
+    const bin = ((r >> 3) * 1024 + (g >> 3) * 32 + (b >> 3)) * 4
+    bins[bin] += a
+    bins[bin + 1] += r * a
+    bins[bin + 2] += g * a
+    bins[bin + 3] += b * a
+  }
+  if (!maxAlpha) return null
+
+  const candidates = []
+  for (let i = 0; i < bins.length; i += 4) {
+    const weight = bins[i]
+    if (weight < maxAlpha / 8) continue
+    const rgb = [1, 2, 3].map(k => Math.round(bins[i + k] / weight))
+    candidates.push({ rgb, light: luminance(...rgb), mass: Math.sqrt(weight), distance: Infinity })
+  }
+
+  // Start with the most common color. Favor well-represented colors far
+  // from the existing inks, giving extra weight to separation in brightness.
+  const anchors = []
+  while (anchors.length < 4) {
+    let best, score = 0
+    const last = anchors.at(-1)
+    for (const candidate of candidates) {
+      if (last) {
+        const delta = candidate.light - last.light
+        const [r, g, b] = candidate.rgb
+        const distance = (r - last.rgb[0]) ** 2 + (g - last.rgb[1]) ** 2 +
+          (b - last.rgb[2]) ** 2 + 3 * delta ** 2
+        candidate.distance = Math.abs(delta) < 12 ? 0 : Math.min(candidate.distance, distance)
+      }
+      const value = candidate.mass * (last ? candidate.distance : 1)
+      if (value > score) {
+        best = candidate
+        score = value
+      }
+    }
+    if (!best) break
+    anchors.push(best)
+  }
+  anchors.sort((a, b) => a.light - b.light)
+  return { inks: completeInks(anchors), blended: anchors.length < 4 }
+}
+
+// Put scarce source tones as close as possible to the renderer's four
+// brightness levels, then interpolate gaps and extend the ends with tints.
+function completeInks(anchors) {
+  const stops = [{ slot: -1, rgb: [0, 0, 0] }]
+  anchors.forEach(({ light, rgb }, i) => {
+    const min = stops.at(-1).slot + 1
+    const max = 4 - anchors.length + i
+    const slot = Math.max(min, Math.min(max, Math.round(light / 85)))
+    stops.push({ slot, rgb })
+  })
+  stops.push({ slot: 4, rgb: [255, 255, 255] })
+  const inks = []
+  for (let i = 1; i < stops.length; i++) {
+    const left = stops[i - 1], right = stops[i]
+    for (let slot = left.slot + 1; slot <= right.slot && slot < 4; slot++) {
+      const ratio = (slot - left.slot) / (right.slot - left.slot)
+      const rgb = left.rgb.map((v, k) => Math.round(v + ratio * (right.rgb[k] - v)))
+      inks.push('#' + rgb.map(v => v.toString(16).padStart(2, '0')).join(''))
+    }
+  }
+  return inks
+}
+
+// The editor owns the current array. A preview and its undo snapshot each
+// keep their own copy so that neither can mutate a preset or a user's edits.
+function createInkState(initial) {
+  const colors = initial.slice()
+  let preview = null, previous = null
+  return {
+    colors,
+    get preview() { return preview },
+    get canUndo() { return !!previous && !preview },
+    begin(suggestion, split) {
+      if (preview || !suggestion || suggestion.inks.every((ink, i) => ink === colors[i]))
+        return false
+      preview = { ...suggestion, inks: suggestion.inks.slice(), split }
+      return true
+    },
+    finish(apply = false) {
+      if (!preview) return null
+      const { inks, split } = preview
+      if (apply) {
+        previous = colors.slice()
+        colors.splice(0, 4, ...inks)
+      }
+      preview = null
+      return split
+    },
+    undo() {
+      if (!this.canUndo) return false
+      colors.splice(0, 4, ...previous)
+      previous = null
+      return true
+    },
+    reset(preset) {
+      if (preview) return
+      colors.splice(0, 4, ...preset)
+      previous = null
+    },
+  }
+}
+
 // Both methods quantize brightness to four ink positions. Changing the
 // actual ink colors therefore never changes the placement of the dots.
 function printPixels(pixels, width, colors, strength, algorithm = 'bayer') {
@@ -59,7 +178,7 @@ function printPixels(pixels, width, colors, strength, algorithm = 'bayer') {
   for (let y = 0, i = 0; y < height; y++) {
     const offset = (y % 4) * 4
     for (let x = 0; x < width; x++, i += 4) {
-      const luma = pixels[i] * 0.21 + pixels[i + 1] * 0.72 + pixels[i + 2] * 0.07
+      const luma = luminance(pixels[i], pixels[i + 1], pixels[i + 2])
       let index
       if (diffuse) {
         const alpha = pixels[i + 3]
@@ -102,6 +221,6 @@ function splitPercent(clientX, left, width) {
 
 if (typeof module !== 'undefined')
   module.exports = {
-    level, parseInk, parseStrength, otherAlgorithm, visibility, palettes, printPixels,
-    fitImage, splitPercent,
+    level, parseInk, parseStrength, otherAlgorithm, visibility, luminance, suggestInks,
+    createInkState, palettes, printPixels, fitImage, splitPercent,
   }

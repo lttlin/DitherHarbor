@@ -6,9 +6,11 @@ const source = $('source')
 const src = source.getContext('2d')
 const art = $('art')
 const printCtx = art.getContext('2d', { willReadFrequently: true })
-const colors = [...palettes[0]]
+const inkState = createInkState(palettes[0])
+const colors = inkState.colors
+let suggestion, inkNotice = ''
 const method = () => $('floyd').checked ? 'floyd' : 'bayer'
-const comparing = () => $('reference').value === 'alternate'
+const comparing = () => !inkState.preview && $('reference').value === 'alternate'
 let previousView = { reference: 'original', split: val('split') }
 let language, fileName = '', loadState = '', saveState = ''
 let epoch = 0, preferredWidth = val('width')
@@ -51,28 +53,42 @@ function showStatus() {
   const name = fileName || t('sample')
   setStatus('status', loadState ? t(loadState, { name }) : name, loadState === 'invalid')
   setStatus('saveStatus', saveState ? t(saveState) : '', saveState === 'failed')
+  const previewing = !!inkState.preview
   let firstError = ''
-  editors.forEach(({ hex }, i) => {
+  editors.forEach(({ color, hex }, i) => {
+    color.disabled = hex.disabled = previewing
     const error = parseInk(hex.value) ? '' : t('inkError', { n: i + 1 })
     hex.setCustomValidity(error)
     hex.setAttribute('aria-invalid', String(!!error))
     firstError ||= error
   })
   setStatus('inkError', firstError, !!firstError)
-  $('reset').disabled = !firstError && colors.every((ink, i) => ink === palettes[val('set')][i])
+  $('set').disabled = previewing
+  const preset = palettes[val('set')]
+  $('reset').disabled = previewing || (!firstError && colors.every((ink, i) => ink === preset[i]))
   const invalid = parseStrength($('strengthValue').value) === null
   const warning = invalid ? t('strengthError', { n: val('strength') }) : ''
   $('strengthValue').setCustomValidity(warning)
   $('strengthValue').setAttribute('aria-invalid', String(invalid))
   $('resetStrength').disabled = !invalid && val('strength') === 100
   setStatus('strengthError', warning, invalid)
-  $('save').disabled = invalid || !!firstError || loadState === 'loading' || saveState === 'saving'
+  const blocked = invalid || !!firstError || loadState === 'loading' || saveState === 'saving'
+  $('save').disabled = blocked || previewing
+  $('suggest').disabled = blocked || previewing
+  $('suggest').setAttribute('aria-expanded', String(previewing))
+  $('applyInks').disabled = blocked || !previewing
+  $('undoInks').hidden = !inkState.canUndo
+  $('undoInks').disabled = blocked
+  $('inkPreview').hidden = !previewing
+  setStatus('inkStatus', inkNotice ? t(inkNotice) : '', inkNotice === 'suggestFailed')
 }
 
 function showSize() {
   const size = t('pixels', { n: art.width + ' × ' + art.height })
   const percent = t('percent', { n: val('strength') })
-  $('exportHint').textContent = t('exportHint', { size, method: t(method()) })
+  $('exportHint').textContent = inkState.preview
+    ? t('previewExport')
+    : t('exportHint', { size, method: t(method()) })
   $('widthValue').textContent = t('pixels', { n: val('width') })
   $('width').setAttribute('aria-valuetext', $('widthValue').textContent)
   $('strength').setAttribute('aria-valuetext', percent)
@@ -86,14 +102,16 @@ function showSize() {
 
 function showSplit() {
   const reference = $('reference').value
-  const left = t(comparing() ? otherAlgorithm(method()) : reference)
-  const right = t(method())
+  const previewing = !!inkState.preview
+  const left = t(previewing ? 'currentInks' : comparing() ? otherAlgorithm(method()) : reference)
+  const right = previewing ? t('suggested') : t(method())
   const share = t('percent', { n: val('split') })
-  if (!comparing()) previousView = { reference, split: val('split') }
-  $('source').hidden = reference !== 'original'
-  $('flat').hidden = reference === 'original'
+  if (!previewing && !comparing()) previousView = { reference, split: val('split') }
+  $('source').hidden = previewing || reference !== 'original'
+  $('flat').hidden = !$('source').hidden
   $('comparison').style.setProperty('--split', val('split') + '%')
-  $('comparison').setAttribute('aria-label', t('comparison', { left, right, share }))
+  const description = t(previewing ? 'inkComparison' : 'comparison', { left, right, share })
+  $('comparison').setAttribute('aria-label', description)
   $('splitValue').textContent = share
   $('split').setAttribute('aria-valuetext', left + ' ' + share)
 }
@@ -106,7 +124,10 @@ function setReference(reference) {
 
 function showMethods() {
   $('alternate').textContent = t(otherAlgorithm(method()))
-  $('result').textContent = t(method())
+  $('reference').hidden = !!inkState.preview
+  $('currentInks').hidden = !inkState.preview
+  $('result').textContent = inkState.preview ? t('suggested') : t(method())
+  $('compareModes').disabled = !!inkState.preview
   $('compareModes').setAttribute('aria-pressed', String(comparing()))
   $('compareLabel').textContent = t(comparing() ? 'stopCompare' : 'compare')
 }
@@ -115,11 +136,11 @@ function showMethods() {
 // complete print, even with the divider at the far right.
 let scaled, work, coverage
 const painted = new Map()
-function paint(canvas, algorithm, strength) {
-  const settings = [algorithm, strength, ...colors].join('|')
+function paint(canvas, algorithm, strength, inks = colors) {
+  const settings = [algorithm, strength, ...inks].join('|')
   if (painted.get(canvas) === settings) return
   work.data.set(scaled.data)
-  printPixels(work.data, canvas.width, colors, strength / 100, algorithm)
+  printPixels(work.data, canvas.width, inks, strength / 100, algorithm)
   canvas.getContext('2d').putImageData(work, 0, 0)
   painted.set(canvas, settings)
 }
@@ -139,9 +160,10 @@ function render() {
     painted.clear()
   }
   const strength = val('strength')
-  if (comparing()) paint($('flat'), otherAlgorithm(method()), strength)
+  if (inkState.preview) paint($('flat'), method(), strength)
+  else if (comparing()) paint($('flat'), otherAlgorithm(method()), strength)
   else if ($('reference').value === 'flat') paint($('flat'), 'bayer', 0)
-  paint(art, method(), strength)
+  paint(art, method(), strength, inkState.preview?.inks ?? colors)
   showMethods()
   showSplit()
   showSize()
@@ -169,6 +191,7 @@ function createEditor(ink, i) {
   $('inks').append(wrapper)
 
   function edit(value) {
+    inkNotice = ''
     const valid = parseInk(value)
     if (valid && valid !== colors[i]) {
       colors[i] = color.value = valid
@@ -200,14 +223,77 @@ function createEditor(ink, i) {
 }
 
 const editors = colors.map(createEditor)
-function resetInks() {
+function syncEditors() {
   editors.forEach(({ color, hex }, i) => {
-    colors[i] = color.value = hex.value = palettes[val('set')][i]
+    color.value = hex.value = colors[i]
   })
   updatePrint()
 }
 
+function resetInks() {
+  inkNotice = ''
+  inkState.reset(palettes[val('set')])
+  syncEditors()
+}
+
+function previewInks() {
+  if ($('suggest').disabled) return
+  // Read the source once per image, independently of output size and method.
+  if (suggestion === undefined) {
+    try {
+      suggestion = suggestInks(src.getImageData(0, 0, source.width, source.height).data)
+    } catch {
+      inkNotice = 'suggestFailed'
+      showStatus()
+      return
+    }
+  }
+  if (!inkState.begin(suggestion, val('split'))) {
+    inkNotice = suggestion ? 'sameInks' : 'noInks'
+    showStatus()
+    return
+  }
+  inkNotice = ''
+  $('suggestedInks').replaceChildren(...suggestion.inks.map(ink => {
+    const chip = document.createElement('span')
+    chip.style.borderTopColor = ink
+    chip.textContent = ink
+    return chip
+  }))
+  $('blendHint').hidden = !suggestion.blended
+  $('split').value = 50
+  updatePrint()
+  $('split').focus({ preventScroll: true })
+  $('preview').scrollIntoView({ block: 'nearest' })
+}
+
+function finishPreview(apply) {
+  if (!inkState.preview || (apply && $('applyInks').disabled)) return
+  $('split').value = inkState.finish(apply)
+  inkNotice = apply ? 'applied' : ''
+  if (apply) syncEditors()
+  else updatePrint()
+  const next = $(apply ? 'undoInks' : 'suggest')
+  if (next.disabled) $('strengthValue').focus()
+  else next.focus()
+}
+
+function undoInks() {
+  if ($('undoInks').disabled || !inkState.undo()) return
+  inkNotice = 'restored'
+  syncEditors()
+  $('suggest').focus()
+}
+
+function discardPreview() {
+  if (inkState.preview) $('split').value = inkState.finish()
+  inkNotice = ''
+}
+
 function imageReady(name) {
+  discardPreview()
+  suggestion = undefined
+  $('suggestedInks').replaceChildren()
   fileName = name
   loadState = saveState = ''
   scaled = null
@@ -274,6 +360,10 @@ async function openImage() {
   if (!file) return
   $('file').value = '' // Selecting the same file again must fire change.
   const ticket = ++epoch
+  if (inkState.preview) {
+    discardPreview()
+    render()
+  }
   loadState = 'loading'
   saveState = ''
   showStatus()
@@ -371,6 +461,13 @@ window.addEventListener('languagechange', () => {
 $('demo').onclick = sample
 $('open').onclick = () => $('file').click()
 $('file').onchange = openImage
+$('suggest').onclick = previewInks
+$('applyInks').onclick = () => finishPreview(true)
+$('cancelInks').onclick = () => finishPreview(false)
+$('undoInks').onclick = undoInks
+document.addEventListener('keydown', (event) => {
+  if (inkState.preview && event.key === 'Escape' && !event.isComposing) finishPreview(false)
+})
 $('set').onchange = resetInks
 $('reset').onclick = () => {
   resetInks()
@@ -396,6 +493,7 @@ $('strengthValue').oninput = () => {
 }
 $('strengthValue').onkeydown = (event) => {
   if (event.key === 'Escape') {
+    if (parseStrength($('strengthValue').value) === null) event.stopPropagation()
     $('strengthValue').value = $('strength').value
     showStatus()
   }
