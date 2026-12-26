@@ -7,6 +7,9 @@ const src = source.getContext('2d')
 const art = $('art')
 const printCtx = art.getContext('2d', { willReadFrequently: true })
 const colors = [...palettes[0]]
+const method = () => $('floyd').checked ? 'floyd' : 'bayer'
+const comparing = () => $('reference').value === 'alternate'
+let previousView = { reference: 'original', split: val('split') }
 let language, fileName = '', loadState = '', saveState = ''
 let epoch = 0, preferredWidth = val('width')
 
@@ -31,6 +34,8 @@ function translate() {
     hex.setAttribute('aria-label', t('hex', { n: i + 1 }))
   })
   $('limits').textContent = t('limits', { size: t('pixels', { n: 1400 }) })
+  $('resetStrength').title = t('resetStrength')
+  showMethods()
   showSplit()
   showSize()
   showStatus()
@@ -55,49 +60,90 @@ function showStatus() {
   })
   setStatus('inkError', firstError, !!firstError)
   $('reset').disabled = !firstError && colors.every((ink, i) => ink === palettes[val('set')][i])
-  $('save').disabled = !!firstError || loadState === 'loading' || saveState === 'saving'
+  const invalid = parseStrength($('strengthValue').value) === null
+  const warning = invalid ? t('strengthError', { n: val('strength') }) : ''
+  $('strengthValue').setCustomValidity(warning)
+  $('strengthValue').setAttribute('aria-invalid', String(invalid))
+  $('resetStrength').disabled = !invalid && val('strength') === 100
+  setStatus('strengthError', warning, invalid)
+  $('save').disabled = invalid || !!firstError || loadState === 'loading' || saveState === 'saving'
 }
 
 function showSize() {
   const size = t('pixels', { n: art.width + ' × ' + art.height })
-  $('exportHint').textContent = t('exportHint', { size })
-  for (const id of ['width', 'strength']) {
-    const label = t(id === 'width' ? 'pixels' : 'percent', { n: val(id) })
-    $(id + 'Value').textContent = label
-    $(id).setAttribute('aria-valuetext', label)
-  }
+  const percent = t('percent', { n: val('strength') })
+  $('exportHint').textContent = t('exportHint', { size, method: t(method()) })
+  $('widthValue').textContent = t('pixels', { n: val('width') })
+  $('width').setAttribute('aria-valuetext', $('widthValue').textContent)
+  $('strength').setAttribute('aria-valuetext', percent)
+  let hint = method() === 'floyd' ? 'floydHint' : 'bayerHint'
+  if (coverage === 'empty') hint = 'emptyHint'
+  else if (val('strength') === 0) hint = 'zeroHint'
+  else if (coverage === 'single' && (method() === 'floyd' || comparing()))
+    hint = 'singleHint'
+  setStatus('modeHint', t(hint))
 }
 
 function showSplit() {
-  const left = $('reference').value
+  const reference = $('reference').value
+  const left = t(comparing() ? otherAlgorithm(method()) : reference)
+  const right = t(method())
   const share = t('percent', { n: val('split') })
-  $('source').hidden = left !== 'original'
-  $('flat').hidden = left !== 'flat'
+  if (!comparing()) previousView = { reference, split: val('split') }
+  $('source').hidden = reference !== 'original'
+  $('flat').hidden = reference === 'original'
   $('comparison').style.setProperty('--split', val('split') + '%')
-  $('comparison').setAttribute('aria-label', t('comparison', { left: t(left), share }))
+  $('comparison').setAttribute('aria-label', t('comparison', { left, right, share }))
   $('splitValue').textContent = share
-  $('split').setAttribute('aria-valuetext', t(left) + ' ' + share)
+  $('split').setAttribute('aria-valuetext', left + ' ' + share)
+}
+
+function setReference(reference) {
+  $('reference').value = reference
+  $('split').value = comparing() ? 50 : previousView.split
+  render()
+}
+
+function showMethods() {
+  $('alternate').textContent = t(otherAlgorithm(method()))
+  $('result').textContent = t(method())
+  $('compareModes').setAttribute('aria-pressed', String(comparing()))
+  $('compareLabel').textContent = t(comparing() ? 'stopCompare' : 'compare')
 }
 
 // The preview only clips layers in CSS. The export canvas always contains the
 // complete print, even with the divider at the far right.
+let scaled, work, coverage
+const painted = new Map()
+function paint(canvas, algorithm, strength) {
+  const settings = [algorithm, strength, ...colors].join('|')
+  if (painted.get(canvas) === settings) return
+  work.data.set(scaled.data)
+  printPixels(work.data, canvas.width, colors, strength / 100, algorithm)
+  canvas.getContext('2d').putImageData(work, 0, 0)
+  painted.set(canvas, settings)
+}
+
 function render() {
   const { width, height } = fitImage(source.width, source.height, val('width'))
-  art.width = width
-  art.height = height
-  $('comparison').style.setProperty('--ratio', width / height)
-  printCtx.drawImage(source, 0, 0, width, height)
-  const image = printCtx.getImageData(0, 0, width, height)
-  if ($('reference').value === 'flat') {
-    const flat = $('flat')
-    flat.width = width
-    flat.height = height
-    const copy = new ImageData(image.data.slice(), width, height)
-    printPixels(copy.data, width, colors, 0)
-    flat.getContext('2d').putImageData(copy, 0, 0)
+  // Resample only on a new source or size. Both layers read identical
+  // unmodified pixels, even after repeated edits and method swaps.
+  if (!scaled || scaled.width !== width || scaled.height !== height) {
+    art.width = $('flat').width = width
+    art.height = $('flat').height = height
+    $('comparison').style.setProperty('--ratio', width / height)
+    printCtx.drawImage(source, 0, 0, width, height)
+    scaled = printCtx.getImageData(0, 0, width, height)
+    coverage = visibility(scaled.data)
+    work = printCtx.createImageData(width, height)
+    painted.clear()
   }
-  printPixels(image.data, width, colors, val('strength') / 100)
-  printCtx.putImageData(image, 0, 0)
+  const strength = val('strength')
+  if (comparing()) paint($('flat'), otherAlgorithm(method()), strength)
+  else if ($('reference').value === 'flat') paint($('flat'), 'bayer', 0)
+  paint(art, method(), strength)
+  showMethods()
+  showSplit()
   showSize()
 }
 
@@ -164,6 +210,7 @@ function resetInks() {
 function imageReady(name) {
   fileName = name
   loadState = saveState = ''
+  scaled = null
   const limit = Math.min(640, Math.max(source.width, source.height))
   const width = $('width')
   width.min = Math.min(80, limit)
@@ -333,12 +380,34 @@ $('width').oninput = () => {
   preferredWidth = val('width')
   updatePrint()
 }
-$('strength').oninput = updatePrint
-$('split').oninput = showSplit
-$('reference').onchange = () => {
-  render()
-  showSplit()
+$('algorithm').onchange = updatePrint
+$('strength').oninput = () => {
+  $('strengthValue').value = $('strength').value
+  updatePrint()
 }
+$('strengthValue').oninput = () => {
+  const value = parseStrength($('strengthValue').value)
+  if (value === null) {
+    showStatus()
+    return
+  }
+  $('strength').value = value
+  updatePrint()
+}
+$('strengthValue').onkeydown = (event) => {
+  if (event.key === 'Escape') {
+    $('strengthValue').value = $('strength').value
+    showStatus()
+  }
+}
+$('resetStrength').onclick = () => {
+  $('strengthValue').value = $('strength').value = '100'
+  updatePrint()
+  $('strength').focus({ preventScroll: true })
+}
+$('split').oninput = showSplit
+$('reference').onchange = () => setReference($('reference').value)
+$('compareModes').onclick = () => setReference(comparing() ? previousView.reference : 'alternate')
 $('save').onclick = exportPNG
 enableComparison($('comparison'))
 translate()
